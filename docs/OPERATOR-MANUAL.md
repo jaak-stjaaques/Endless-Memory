@@ -189,13 +189,3 @@ else, hold **SAVE**, turn **PRESETS** to the slot you want, and let go.
 
 - Hold any page button and turn a knob to change that page. When you let go, the screen goes back to where you were.
 - MIDI in and out over USB and the TRS jack, with clock in, start and stop. Pitch bend is ±2 semitones.
-
-## Boot logos
-
-<p>
-  <img src="screenshots/boot-logos.png" width="640" alt="The ten boot logos: Rise, Clock, Fade, Freeze, Spiral, Grid, Echo, Loop, Word and Monogram">
-</p>
-
-Version 0.5.1 starts with **Word**: ENDLESS climbs a step per letter, and MEMORY
-fades letter by letter. Nine other logos are built in. To choose another, build
-with `DINGHY_DEFS="-DEM_LOGO=n"`, where `n` runs from 0 (Rise) to 9 (Monogram).
