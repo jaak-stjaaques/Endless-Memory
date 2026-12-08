@@ -3,7 +3,7 @@
 For **Endless Memory 0.5.1** on the **M‑VAVE FM‑1**.
 
 > [!WARNING]
-> **Not tested on a real FM‑1 yet.** Endless Memory has only been tested on a computer and in the online FM‑1 emulator. Install it on your FM‑1 at your own risk, and keep the stock firmware or another firmware ready to flash back.
+> Tested on a real FM‑1, but use at your own risk.
 
 Every note you play is a Shepard tone: eight partials spaced by one interval,
 loudest in the middle and fading out at both ends. When the partials move, new ones

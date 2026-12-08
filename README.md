@@ -10,7 +10,7 @@
 </p>
 
 > [!WARNING]
-> **Not tested on a real FM‑1 yet.** Endless Memory has only been tested on a computer and in the online FM‑1 emulator. Install it on your FM‑1 at your own risk, and keep the stock firmware or another firmware ready to flash back.
+> Tested on a real FM‑1, but use at your own risk.
 
 Endless Memory is a firmware for the **M‑VAVE FM‑1**. Every note is a Shepard
 tone, a sound that seems to rise (or fall) for ever, and the sequencer is a
