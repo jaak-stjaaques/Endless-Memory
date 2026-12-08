@@ -83,6 +83,6 @@ jobs:
           generate_release_notes: true
           prerelease: true
           body: |
-            > **Warning: not tested on a real FM-1 yet.** Tested on a computer and in the online FM-1 emulator only. Install at your own risk and keep another firmware ready to flash back.
+            > **Warning:** Tested on a real FM-1, but use at your own risk.
 
             Install the `.fwsc` file with the M-VAVE updater or M-Flasher. See the [operator manual](https://github.com/jaak-stjaaques/Endless-Memory/blob/main/docs/OPERATOR-MANUAL.md).
