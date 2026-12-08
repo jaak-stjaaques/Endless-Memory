@@ -5,6 +5,10 @@ For **Endless Memory 0.5.1** on the **M‑VAVE FM‑1**.
 > [!WARNING]
 > Tested on a real FM‑1, but use at your own risk.
 
+## The idea in one minute
+
+<p align="center"><img src="screenshots/boot.png" width="320" alt="The boot screen: the word ENDLESS climbing like a staircase, MEMORY under it"></p>
+
 Every note you play is a Shepard tone: eight partials spaced by one interval,
 loudest in the middle and fading out at both ends. When the partials move, new ones
 fade in at the bottom while old ones fade out at the top, so the sound seems to rise
