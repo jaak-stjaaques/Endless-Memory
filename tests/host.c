@@ -32,6 +32,11 @@
 #define HALF_FRAMES 256u
 
 static volatile uint32_t fm1_ms;
+
+#if !BOARD_SMK37
+enum { FM1_ADC_BATT = 3 };                      /* (the battery icon: a full-ish battery on the host) */
+static int32_t fm1_adc_read(uint32_t ch) { return ch == FM1_ADC_BATT ? 580 : -1; }
+#endif
 #if BOARD_SMK37
 /* the SMK-37 (hal/smk_input.h's API): keys with velocity, pads as events, 4 faders, 2 wheels, the outer keys, the
  * pad LEDs; 8 encoders (K1 = MASTER) */

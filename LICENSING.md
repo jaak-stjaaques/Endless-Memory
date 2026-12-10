@@ -6,7 +6,7 @@ firmware built from it, give them its complete source under the same licence too
 
 ## Endless Memory and its influences
 
-- **Endless Memory** by [jaak-stjaaques](https://github.com/jaak-stjaaques): the app `firmware/src/endless.c` (the Endless engine, the Staircase sequencer, Freeze, the filters, the screens and the ten boot logos), `tools/gen_tables.py`, `tools/gen_font.py`, `tests/scripts/` and the docs.
+- **Endless Memory** by [jaak-stjaaques](https://github.com/jaak-stjaaques): the app `firmware/src/endless.c` (the Endless engine, the Staircase sequencer, Freeze, the filters, the screens), `tools/gen_tables.py`, `tools/gen_font.py`, `tools/gen_ui_font.py`, `tools/gen_boot_logo.py`, `tools/make_card.py`, `tests/scripts/` and the docs.
 - **Dinghy by zvenson** provides the firmware foundation: hardware support, host testing, and the USB update and rescue path. Its inherited code and credits are listed below. [Dinghy source](https://github.com/zvenson/dinghy)
 - **Roger Shepard** described the endless scale in *Circularity in Judgments of Relative Pitch* (1964), and **Jean-Claude Risset** made its gliding form. The engine follows that idea: partials spaced by an interval under a fixed bell of loudness. [Shepard's paper](https://doi.org/10.1121/1.1919362)
 - **Jezar at Dreampoint** released Freeverb into the public domain. SPACE uses its comb and all-pass delay lengths.
@@ -28,16 +28,14 @@ firmware built from it, give them its complete source under the same licence too
 
 | What | Licence | Where |
 | --- | --- | --- |
-| [IBM Plex Mono Medium](https://github.com/IBM/plex) by IBM Corp., rendered into `firmware/gen/felucca_font.h` by `tools/gen_font.py` | SIL OFL 1.1 | `assets/fonts/IBMPlexMono-Medium.ttf`, `assets/fonts/IBMPlexMono-OFL.txt` |
+| [IBM Plex Mono Medium](https://github.com/IBM/plex) by IBM Corp., rendered into `firmware/gen/felucca_font.h` by `tools/gen_font.py` and into `firmware/gen/ui_font.h` by `tools/gen_ui_font.py` | SIL OFL 1.1 | `assets/fonts/IBMPlexMono-Medium.ttf`, `assets/fonts/IBMPlexMono-OFL.txt` |
 | JieLi AC79 SDK: `uboot.boot`, `cfg_tool.bin`, `eq_cfg_hw.bin` are read from your SDK checkout at build time and placed in the package; no SDK files are in this tree | Apache-2.0 | <https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK> |
 
 ## Logos
 
-The Endless Memory boot screen ([the WORD logo](assets/endless-memory-boot.png)) is drawn by the firmware itself, in
-`firmware/src/endless.c`, under the GPL like the rest of the app.
-
-`assets/logo.svg` / `logo.png` carry the designburg signet: Copyright (C) designburg, all rights reserved, not under
-the GPL. It marks Dinghy itself; a fork uses its own logo.
+The Endless Memory boot screen is [a staircase with no top](assets/endless-memory-boot.png) (`assets/logo.png`),
+drawn by `tools/gen_boot_logo.py` and shown from `firmware/gen/em_boot_logo.h`, under the GPL like the rest of the
+app. It replaces Dinghy's logo (the designburg signet, which marks Dinghy itself and is not part of this tree).
 
 ## Trademarks
 

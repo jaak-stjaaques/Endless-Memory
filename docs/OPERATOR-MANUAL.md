@@ -1,13 +1,13 @@
 # Endless Memory operator manual
 
-For **Endless Memory 0.5.1** on the **M‑VAVE FM‑1**.
+For **Endless Memory 0.5.3** on the **M‑VAVE FM‑1**.
 
 > [!WARNING]
 > Tested on a real FM‑1, but use at your own risk.
 
 ## The idea in one minute
 
-<p align="center"><img src="screenshots/boot.png" width="320" alt="The boot screen: the word ENDLESS climbing like a staircase, MEMORY under it"></p>
+<p align="center"><img src="screenshots/boot.png" width="320" alt="The boot screen: a staircase fading in at the bottom and out at the top, an orange note on its brightest step, ENDLESS MEMORY under it"></p>
 
 Every note you play is a Shepard tone: eight partials spaced by one interval,
 loudest in the middle and fading out at both ends. When the partials move, new ones
@@ -21,11 +21,11 @@ Every labelled button does what its label says. Only two have new jobs: **SEL** 
 ## Play in a browser
 
 Open the [FM‑1 emulator](https://joakimeriksson.github.io/fm1-emu/), load
-`endless-memory-0.5.1.fwsc` and press **Start** to enable audio.
+`endless-memory-0.5.3.fwsc` and press **Start** to enable audio.
 
 ## Install
 
-Download `endless-memory-0.5.1.fwsc` from the [releases](https://github.com/jaak-stjaaques/Endless-Memory/releases)
+Download `endless-memory-0.5.3.fwsc` from the [releases](https://github.com/jaak-stjaaques/Endless-Memory/releases)
 and install it with the M‑VAVE updater or M‑Flasher like any other FM‑1 firmware.
 
 ## Make your first staircase
@@ -40,22 +40,32 @@ Hold **REC** for one second to erase the phrase. Press **PLAY** again to stop.
 
 ## The screen
 
-Every page has the same layout: a title with its icon at the top, a picture in the
-middle, and the four knobs at the bottom, numbered **1–4** like the knobs on the
-panel. The value you last touched turns orange. Messages such as *FREEZE* or
-*TEMPO 104* appear briefly in the title.
+Every page has the same layout, as in the other firmwares of the family:
 
-In the top-right corner, **▶** means the staircase is playing, **✻** means Freeze
-is on, an orange dot means REC is on, and **P1–P8** is the preset.
+- **The title** at the top: the button you pressed and what it shows (*EDIT ENGINE*,
+  *SEQ STAIRCASE*), in the page's colour. Orange is the climb and the notes, pale
+  violet is the partials and the effects. The title turns red while REC is on.
+- **The battery** in the top-right corner: three bars when full, one red bar when it
+  is time to charge.
+- **The sound line** under it, on every page: the preset (**P1–P8**) and its name, the
+  last note you heard, then what is running (**ARP**, **▶** the staircase plays, a red
+  dot for REC, **✻** Freeze) and the output level. The level bar turns red when the
+  limiter is holding the sound down.
+- **A picture** of what the page does.
+- **The four knobs**, numbered **1–4** like the knobs on the panel.
+- **A hint** at the bottom saying what the page's buttons do. Messages such as
+  *FREEZE* or *TEMPO 104* appear there for a moment.
 
 ## HOME: the filters
 
 <p>
-  <img src="screenshots/home-freeze.png" width="240" alt="HOME page with the last note in a circle and the four filter knobs">
+  <img src="screenshots/home-freeze.png" width="240" alt="HOME page: the last note in a circle, the filters' shape beside it and the four filter knobs">
 </p>
 
-**HOME** is the page you start on. The circle shows the last note played, and the
-dot on it moves as the partials climb. The four knobs set two 2‑pole filters. The
+**HOME** is the page you start on. The circle shows the last note played. The violet
+dot goes round it as the partials climb, and an orange dot follows the staircase's
+note while it plays. Beside it is the shape of the two filters: the high-pass on the
+left, the low-pass on the right, with a peak where the resonance is up. The four knobs set two 2‑pole filters. The
 sound goes through the high-pass first and then the low-pass, before it reaches the
 echo and space effects.
 
@@ -78,10 +88,11 @@ MIDI (CC 64) does the same thing.
 ## EDIT: the Endless engine
 
 <p>
-  <img src="screenshots/engine.png" width="240" alt="ENGINE page with the eight partials under their bell">
+  <img src="screenshots/engine.png" width="240" alt="EDIT ENGINE page with the eight partials under their bell">
 </p>
 
-The picture shows the eight partials as lines under the bell of brightness.
+The picture shows the eight partials as lines under the bell of brightness, the
+spacing in use (top left) and whether the sound is rising, falling or still.
 Turn **ALGORITHM** to choose how the partials are spaced: **Octaves**, **Fifths**,
 **Fourths**, **Tritones**, **Thirds** or **Stretched**.
 
@@ -95,8 +106,8 @@ Turn **ALGORITHM** to choose how the partials are spaced: **Octaves**, **Fifths*
 ## ENV: the two envelopes
 
 <p>
-  <img src="screenshots/volume-envelope.png" width="240" alt="VOLUME ENVELOPE page">
-  <img src="screenshots/bright-envelope.png" width="240" alt="BRIGHT ENVELOPE page">
+  <img src="screenshots/volume-envelope.png" width="240" alt="ENV VOLUME page">
+  <img src="screenshots/bright-envelope.png" width="240" alt="ENV BRIGHT page">
 </p>
 
 Press **ENV** for the **Volume envelope** (Attack, Decay, Sustain, Release). Press
@@ -119,7 +130,7 @@ each note (Attack, Decay, Sustain and **Amount**, in semitones up or down).
 ## FX: Echo and Space
 
 <p>
-  <img src="screenshots/effects.png" width="240" alt="EFFECTS page with echo and space side by side">
+  <img src="screenshots/effects.png" width="240" alt="FX ECHO SPACE page with echo and space side by side">
 </p>
 
 Echo and Space run side by side. Both hear the filtered sound, and a limiter at the
@@ -135,11 +146,11 @@ end keeps everything from clipping.
 ## SEQ: the Staircase
 
 <p>
-  <img src="screenshots/staircase.png" width="240" alt="STAIRCASE page: the phrase drawn on rising steps, the current step in orange">
+  <img src="screenshots/staircase.png" width="240" alt="SEQ STAIRCASE page: the phrase drawn on rising steps, the current step in orange">
 </p>
 
 The picture shows the phrase on each step of the staircase, with the step now
-playing in orange. The recorded notes are listed under it. The scale and root on
+playing in orange. The recorded notes are listed above it. The scale and root on
 **GLO** act only on what you hear, so changing them never changes the recording.
 
 | Knob | What it does |
@@ -155,7 +166,7 @@ endless sound hides the jump, so the melody seems to keep climbing.
 ## ARP: the arpeggiator
 
 <p>
-  <img src="screenshots/arpeggio.png" width="240" alt="ARPEGGIO page">
+  <img src="screenshots/arpeggio.png" width="240" alt="ARP page with the held notes as steps">
 </p>
 
 Press **ARP** to turn the arpeggiator on or off. It plays the keys you hold (or have
@@ -165,7 +176,7 @@ frozen) at the tempo. **MODE** chooses Up, Down, Up‑down, Random, As played or
 ## GLO: tempo, scale, root and MIDI
 
 <p>
-  <img src="screenshots/global.png" width="240" alt="GLOBAL page with tempo, root and scale">
+  <img src="screenshots/global.png" width="240" alt="GLO page with tempo, root and scale">
 </p>
 
 | Knob | What it does |

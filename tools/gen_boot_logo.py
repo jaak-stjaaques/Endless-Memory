@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Draw ENDLESS MEMORY's boot logo and pack it into a small RGB565 run-length bitmap: assets/endless-memory-boot.png
+(240 x 240), assets/logo.png (480 x 480) and firmware/gen/em_boot_logo.h (what the firmware draws).
+
+The logo: a staircase seen from the side and a little above, climbing to the right. Its first steps come out of the
+dark and its last ones go back into it, brightest in the middle: the bell of a Shepard tone, a climb with no bottom
+and no top. An orange note sits on the brightest step; the notes it played before trail down behind it."""
+
+import math
+from itertools import groupby
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+root = Path(__file__).resolve().parent.parent
+S = 4                                   # drawn 4x larger, then shrunk: smooth edges
+BG = (14, 19, 27)                       # the firmware's C_BG
+INK = (232, 234, 228)                   # C_INK
+EMBER = (255, 92, 40)                   # C_EMBER: the note, the climb
+MIST = (178, 164, 246)                  # C_MIST: the partials, the memory
+
+
+def mix(c, a, base=BG):
+    return tuple(round(base[i] + (c[i] - base[i]) * a) for i in range(3))
+
+
+img = Image.new("RGB", (240 * S, 240 * S), BG)
+d = ImageDraw.Draw(img)
+
+
+def P(x, y):
+    return (x * S, y * S)
+
+
+# the staircase: N steps, each a tread (top), a riser (front) and a side, in a cabinet view
+N = 9
+tread, rise, depth = 19.0, 11.0, 22.0    # how far each step goes right, up, and back
+dx, dy = depth * 0.62, -depth * 0.46    # where "back" goes on the screen
+x0, y0 = 120 - N * tread / 2 - dx / 2, 128
+top_of = []
+for i in range(N):
+    t = (i + 0.5) / N
+    a = math.exp(-((t - 0.5) / 0.24) ** 2)          # the bell: dim at both ends
+    a = max(0.05, min(1.0, a * 1.06))
+    left, right = x0 + i * tread, x0 + (i + 1) * tread
+    ytop = y0 - (i + 1) * rise
+    ybot = y0 - i * rise + 1.5
+    # riser (front face), then tread (top face), then the side of the step where the next one does not cover it
+    d.polygon([P(left, ytop), P(right, ytop), P(right, ybot), P(left, ybot)], fill=mix(MIST, 0.34 * a))
+    d.polygon([P(left, ytop), P(right, ytop), P(right + dx, ytop + dy), P(left + dx, ytop + dy)],
+              fill=mix(MIST, 0.78 * a))
+    d.line([P(left, ytop), P(right, ytop)], fill=mix(INK, 0.95 * a), width=round(1.1 * S))
+    d.line([P(left + dx, ytop + dy), P(right + dx, ytop + dy)], fill=mix(INK, 0.45 * a), width=round(0.8 * S))
+    top_of.append(((left + right) / 2 + dx / 2, ytop + dy / 2, a))
+# the last step's open side (nothing climbs on from there)
+right = x0 + N * tread
+d.polygon([P(right, y0 - N * rise), P(right + dx, y0 - N * rise + dy), P(right + dx, y0 - (N - 1) * rise + dy + 1.5),
+           P(right, y0 - (N - 1) * rise + 1.5)], fill=mix(MIST, 0.04))
+
+# the note on the brightest step, and the notes it played before, trailing down and fading
+k = N // 2
+for j in range(4, 0, -1):
+    cx, cy, a = top_of[k - j]
+    r = 2.8 - 0.3 * j
+    d.ellipse([P(cx - r, cy - r - 1.4), P(cx + r, cy + r - 1.4)], fill=mix(EMBER, 0.95 - 0.16 * j))
+cx, cy, a = top_of[k]
+d.ellipse([P(cx - 5.2, cy - 7.0), P(cx + 5.2, cy + 3.4)], fill=EMBER)
+
+# the name, spaced
+font = ImageFont.truetype(str(root / "assets/fonts/IBMPlexMono-Medium.ttf"), 21 * S)
+for row, (text, y) in enumerate((("ENDLESS", 150), ("MEMORY", 176))):
+    gap = 4 * S
+    widths = [d.textlength(ch, font=font) for ch in text]
+    total = sum(widths) + gap * (len(text) - 1)
+    x = (240 * S - total) / 2
+    for i, (ch, w) in enumerate(zip(text, widths)):
+        fade = 1.0 if row == 0 else 1.0 - 0.11 * i      # MEMORY fades as it goes
+        d.text((x, y * S), ch, font=font, fill=mix(INK, fade))
+        x += w + gap
+small = ImageFont.truetype(str(root / "assets/fonts/IBMPlexMono-Medium.ttf"), 9 * S)
+sub = "A STAIRCASE WITH NO TOP"
+d.text(((240 * S - d.textlength(sub, font=small)) / 2, 202 * S), sub, font=small, fill=mix(EMBER, 0.95))
+
+image = img.resize((240, 240), Image.LANCZOS)
+image = image.quantize(colors=96, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).convert("RGB")
+image.save(root / "assets/endless-memory-boot.png")
+image.resize((480, 480), Image.NEAREST).save(root / "assets/logo.png")
+
+background = Image.new("RGB", image.size, image.getpixel((0, 0)))
+left, top_, right, bottom = ImageChops.difference(image, background).getbbox()
+
+
+def rgb565(pixel):
+    red, green, blue = pixel
+    return ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3)
+
+
+pixels = map(rgb565, image.crop((left, top_, right, bottom)).get_flattened_data())
+runs = []
+for colour, group in groupby(pixels):
+    n = sum(1 for _ in group)
+    while n > 65535:
+        runs.append((65535, colour))
+        n -= 65535
+    runs.append((n, colour))
+lines = []
+for start_ in range(0, len(runs), 6):
+    lines.append("    " + ", ".join(f"{count}, 0x{colour:04x}" for count, colour in runs[start_:start_ + 6]) + ",")
+header = (
+    "/* Generated by tools/gen_boot_logo.py (assets/endless-memory-boot.png). */\n"
+    f"#define BOOT_LOGO_X {left}u\n"
+    f"#define BOOT_LOGO_Y {top_}u\n"
+    f"#define BOOT_LOGO_WIDTH {right - left}u\n"
+    f"#define BOOT_LOGO_HEIGHT {bottom - top_}u\n"
+    "static const uint16_t boot_logo_runs[] = {\n"
+    + "\n".join(lines) + "\n};\n"
+)
+(root / "firmware/gen/em_boot_logo.h").write_text(header)
+print(f"{len(runs)} runs, box {left},{top_} {right - left}x{bottom - top_}")
