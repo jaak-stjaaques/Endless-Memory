@@ -13,6 +13,10 @@
 3300 btn 12
 3400 keys 0x91
 3500 btn 3
+4000 enc 2 12
+4200 enc 3 10
+4400 enc 4 -9
+4600 enc 5 16
 6000 shot
 6100 btn 6
 8000 shot

@@ -1,6 +1,6 @@
 # Build and test Endless Memory
 
-The FM‑1 package for version 0.5.1 is `build/endless-memory-0.5.1.fwsc`. The device's
+The FM‑1 package for version 0.5.3 is `build/endless-memory-0.5.3.fwsc`. The device's
 installer identifies Endless Memory as `FM-1_965`.
 
 ## Build on a computer
@@ -13,7 +13,7 @@ python3 -m pip install Pillow
 sh tools/get_toolchain.sh
 git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
     https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK
-sh build.sh --release 0.5.1
+sh build.sh --release 0.5.3
 ```
 
 Use `JIELI_TOOLCHAIN` and `AC79_SDK` to point at copies you already have. Without
@@ -21,13 +21,14 @@ Use `JIELI_TOOLCHAIN` and `AC79_SDK` to point at copies you already have. Withou
 
 ## Options
 
-- `DINGHY_DEFS="-DEM_LOGO=n"`: the boot logo, 0 Rise, 1 Clock, 2 Fade, 3 Freeze, 4 Spiral, 5 Grid, 6 Echo, 7 Loop, 8 Word (default), 9 Monogram.
-- `DINGHY_DEFS="-DEM_THEME=n"`: the screen colours, 0 Mono (default), 1 Paper, 2 Grid.
 
 ## Generated files
 
 - `python3 tools/gen_tables.py > firmware/src/em_tables.h`: the sine, envelope, LFO and filter tables.
 - `python3 tools/gen_font.py`: renders IBM Plex Mono into `firmware/gen/felucca_font.h` (needs `pip install freetype-py`).
+- `python3 tools/gen_ui_font.py`: renders IBM Plex Mono into the screen fonts, `firmware/gen/ui_font.h`.
+- `python3 tools/gen_boot_logo.py`: draws the boot logo into `assets/endless-memory-boot.png`, `assets/logo.png` and `firmware/gen/em_boot_logo.h`.
+- `sh tests/run_host.sh tests/scripts/manual.txt && python3 tools/make_card.py`: the screenshots in `docs/screenshots/` and the Firmware Hub card `docs/fmhub-card.png`.
 
 ## Test on the computer
 
@@ -44,4 +45,4 @@ inherited low-level interfaces.
 
 The offline suite exercises the synth, the updater and the package checks. An
 actual USB install and power-cycle test on a physical FM‑1 remain to be verified
-for Endless Memory 0.5.1. Dinghy's USB rescue path is included.
+for Endless Memory 0.5.3. Dinghy's USB rescue path is included.

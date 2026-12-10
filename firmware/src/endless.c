@@ -25,18 +25,12 @@
  * Hold a page button and turn a knob: you edit that page and come back when you let go. */
 #define APP_NAME "ENDLESS MEMORY"
 #define STORE_MAGIC 0x4D454D45u                 /* "EMEM": our own data */
-#define CV_MAX (240u * 144u)
+#define CV_MAX (240u * 64u)
 static void app_idle(void);
 #define LCD_IDLE app_idle
 #include "platform.c"
 #include "em_tables.h"
 
-#ifndef EM_THEME
-#define EM_THEME 0                              /* 0 MONO, 1 PAPER, 2 GRID */
-#endif
-#ifndef EM_LOGO
-#define EM_LOGO 8                               /* 0 RISE 1 CLOCK 2 FADE 3 FREEZE 4 SPIRAL 5 GRID 6 ECHO 7 LOOP 8 WORD 9 MONOGRAM */
-#endif
 
 #ifdef DINGHY_HOST
 static uint32_t em_ticks(void) { return fm1_ms * 24000u; }
@@ -84,6 +78,7 @@ static volatile struct {                        /* written by the main loop, rea
     int32_t hp_a1, hp_a2, hp_a3, hp_k, lf_a1, lf_a2, lf_a3;   /* Q24 */
 } E;
 static int32_t lim_g = 32768;
+static volatile int32_t out_lev_pub;            /* the output after the limiter, a slow peak (the sound line's meter) */
 static int32_t hpL1, hpL2, hpR1, hpR2, lfL1, lfL2, lfR1, lfR2;   /* the filters' two states, each side */
 
 /* a zero-delay state-variable filter step (2 poles); returns the low-pass, *bp the band-pass.
@@ -352,6 +347,10 @@ static void app_audio(int32_t *out, uint32_t n)
             if (g1 > g0) g1 = g0 + ((g1 - g0) >> 10);  /* (lets go slowly: ~0.7 s) */
             else g0 = g1;                       /* (and takes hold at once, from the block's first sample) */
             lim_g = g1;
+            {
+                int32_t o = (int32_t)(((int64_t)pk * g1) >> 15), l = out_lev_pub;
+                out_lev_pub = o > l ? o : l - (l >> 6);
+            }
             dg = (g1 - g0) / 32;
             for (i = 0; i < 32u; i++) {
                 int32_t g = g0 + dg * (int32_t)i;
@@ -793,14 +792,36 @@ static void fmt_value(const param_t *p, char *s)
     }
 }
 
-/* ================================================================ looks: three calm themes */
-typedef struct { const char *name; uint16_t bg, fg, dim, line, acc; uint8_t bar; } theme_t;
-static const theme_t THEMES[3] = {
-    {"MONO", RGB(0, 0, 0), RGB(232, 232, 228), RGB(118, 118, 114), RGB(40, 40, 40), RGB(255, 92, 40), 0},
-    {"PAPER", RGB(238, 235, 227), RGB(20, 20, 20), RGB(128, 124, 116), RGB(206, 201, 190), RGB(214, 40, 30), 0},
-    {"GRID", RGB(8, 8, 8), RGB(240, 240, 240), RGB(112, 112, 112), RGB(36, 36, 36), RGB(228, 255, 30), 1},
-};
-static const theme_t *T = &THEMES[EM_THEME % 3];
+/* ================================================================ the screen
+ * As TELLTALE, SWELL, SEQOSC, LARSEN, SKIRL: IBM Plex Mono, the title and the battery on top, the SOUND LINE under
+ * it on every page, a picture, the four knobs numbered underneath, a hint at the bottom. ENDLESS MEMORY's colours:
+ * orange (ember) for the climb and the notes, a pale violet (mist) for the partials and what is remembered. */
+#include "ui_font.h"
+#include "em_boot_logo.h"
+
+#define C_BG RGB(14, 19, 27)
+#define C_INK RGB(232, 234, 228)
+#define C_INK_DIM RGB(112, 118, 124)
+#define C_EMBER RGB(255, 92, 40)
+#define C_EMBER_DIM RGB(108, 46, 28)
+#define C_MIST RGB(178, 164, 246)
+#define C_MIST_DIM RGB(70, 66, 108)
+#define C_STAR RGB(96, 214, 150)
+#define C_STAR_DIM RGB(36, 84, 62)
+#define C_RED RGB(255, 92, 72)
+#define C_OFF RGB(132, 140, 156)
+#define C_RULE RGB(38, 46, 62)
+#define C_GRAPH RGB(26, 33, 46)
+#define UI_LEFT 15
+#define UI_WIDTH 210
+#define UI_FOOTER_Y 218
+#define UI_BATTERY_WIDTH 27
+#define LINE_Y 46
+#define PIC_Y 66
+#define PIC_H 64
+#define ROW_Y 136
+#define ROW_H 19
+#define BOOT_LOGO_MS 1800u
 
 static uint16_t mix565(uint16_t a, uint16_t b, uint32_t t)   /* a .. b, t 0..256 */
 {
@@ -809,12 +830,11 @@ static uint16_t mix565(uint16_t a, uint16_t b, uint32_t t)   /* a .. b, t 0..256
     return (uint16_t)(r << 11 | g << 5 | bl);
 }
 
-static uint16_t tx_bg;                          /* what text is blended onto */
-static int32_t tx(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
+static int32_t tx(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)   /* onto C_BG */
 {
     uint16_t ramp[16];
     uint32_t a;
-    for (a = 0; a < 16u; a++) ramp[a] = mix565(tx_bg, c, a * 256u / 15u);
+    for (a = 0; a < 16u; a++) ramp[a] = mix565(C_BG, c, a * 256u / 15u);
     for (; *s; s++) {
         uint32_t gi = glyph(f, (uint8_t)*s), gx, gy, w = f->bw[gi], bpr = (w + 1u) / 2u;
         const uint8_t *gd = f->data + f->off[gi];
@@ -831,17 +851,8 @@ static int32_t tx(int32_t x, int32_t y, const felucca_font_t *f, const char *s, 
 static void tx_c(int32_t cx, int32_t y, const felucca_font_t *f, const char *s, uint16_t c) { tx(cx - text_w(f, s) / 2, y, f, s, c); }
 static void tx_r(int32_t rx, int32_t y, const felucca_font_t *f, const char *s, uint16_t c) { tx(rx - text_w(f, s), y, f, s, c); }
 
-/* 12 x 12 icons, drawn in one colour (bit 11 = left) */
-static const uint16_t ICON[12][12] = {
-    {0x000, 0x00E, 0x00A, 0x03A, 0x022, 0x0E2, 0x082, 0x382, 0x202, 0x202, 0xFFE, 0x000},   /* ENGINE: stairs */
-    {0x000, 0x100, 0x180, 0x240, 0x23E, 0x402, 0x402, 0x801, 0x801, 0x801, 0xFFF, 0x000},   /* VOLUME ENV */
-    {0x040, 0x444, 0x248, 0x0E0, 0x1F0, 0xFFE, 0x1F0, 0x0E0, 0x248, 0x444, 0x040, 0x000},   /* BRIGHT ENV: a sun */
-    {0x000, 0x000, 0x600, 0x900, 0x901, 0x081, 0x081, 0x042, 0x03C, 0x000, 0x000, 0x000},   /* LFO */
-    {0x000, 0x000, 0x800, 0x840, 0x844, 0x844, 0x844, 0x844, 0x840, 0x800, 0x000, 0x000},   /* EFFECTS */
-    {0x000, 0x007, 0x007, 0x000, 0x070, 0x070, 0x000, 0x700, 0x700, 0x000, 0x000, 0x000},   /* ARPEGGIO */
-    {0x000, 0x003, 0x003, 0x01B, 0x01B, 0x0DB, 0x0DB, 0x6DB, 0x6DB, 0x6DB, 0x000, 0x000},   /* STAIRCASE */
-    {0x0F0, 0x36C, 0x462, 0x462, 0xFFF, 0x462, 0x462, 0xFFF, 0x462, 0x462, 0x36C, 0x0F0},   /* GLOBAL */
-    {0x060, 0x090, 0x108, 0x204, 0x402, 0xE07, 0x204, 0x264, 0x264, 0x264, 0x3FC, 0x000},   /* HOME: a house */
+/* 12 x 12 icons, drawn in one colour (bit 11 = left): the sound line's PLAY, REC and FREEZE */
+static const uint16_t ICON[3][12] = {
     {0x000, 0x000, 0x100, 0x1C0, 0x1F0, 0x1FC, 0x1F0, 0x1C0, 0x100, 0x000, 0x000, 0x000},   /* PLAY */
     {0x000, 0x000, 0x0F0, 0x1F8, 0x3FC, 0x3FC, 0x3FC, 0x3FC, 0x1F8, 0x0F0, 0x000, 0x000},   /* REC */
     {0x040, 0x0E0, 0x444, 0x248, 0x150, 0xFFE, 0x150, 0x248, 0x444, 0x0E0, 0x040, 0x000},   /* FREEZE */
@@ -851,7 +862,7 @@ static void icon(int32_t x, int32_t y, uint32_t i, uint16_t c)
     uint32_t r, b;
     for (r = 0; r < 12u; r++)
         for (b = 0; b < 12u; b++)
-            if (ICON[i][r] >> (11u - b) & 1u) cv_pset(x + (int32_t)b, y + (int32_t)r, c);
+            if (ICON[i - IC_PLAY][r] >> (11u - b) & 1u) cv_pset(x + (int32_t)b, y + (int32_t)r, c);
 }
 
 static int32_t isin(uint32_t a) { return SINE[a & 1023u]; }
@@ -869,68 +880,160 @@ static void circle(int32_t cx, int32_t cy, int32_t r, uint16_t c)
     for (a = 0; a < 1024u; a += 2u) cv_pset(cx + (isin(a) * r >> 15), cy - (icos(a) * r >> 15), c);
 }
 
-/* ================================================================ the screen: a title, a picture, four lines */
-#define MAIN_Y 32
-#define MAIN_H 132
-#define FOOT_Y 166
-static uint32_t page = PG_STAGE, page_env = PG_AMP, touched = 9, touched_ms;
-static char toast[24];
+static uint32_t page = PG_STAGE, page_env = PG_AMP;
+static char toast[32];
 static uint32_t toast_ms;
+#define TOAST_MS 1400u
 
 static void say(const char *s)
 {
     uint32_t i;
-    for (i = 0; s[i] && i < 23u; i++) toast[i] = s[i];
+    for (i = 0; s[i] && i < 31u; i++) toast[i] = s[i];
     toast[i] = 0;
     toast_ms = fm1_ms;
 }
+static int toasting(void) { return toast[0] && fm1_ms - toast_ms < TOAST_MS; }
 
-static void draw_header(void)
+static void ui_divider(uint32_t y, uint16_t c) { lcd_fill(UI_LEFT, y, UI_WIDTH, 1, c); }
+
+/* ---- the title: the page's button, then what it shows, in the page's colour */
+static const char *page_title(void)
 {
-    char s[4];
-    int32_t x = 230;
-    const page_t *pg = &PAGES[page];
-    uint16_t bg = T->bar ? T->acc : T->bg, fg = T->bar ? T->bg : T->fg, dim = T->bar ? T->bg : T->dim;
-    int toasting = toast[0] && fm1_ms - toast_ms < 1400u;
-    cv_begin(240, MAIN_Y, T->bg);
-    tx_bg = bg;
-    if (T->bar) cv_rect(0, 0, 240, 26, bg);
-    icon(10, 7, pg->icon, fg);
-    tx(30, 5, &FONT_S, toasting ? toast : pg->title, toasting && !T->bar ? T->acc : fg);
-    s[0] = 'P'; s[1] = (char)('1' + G.preset); s[2] = 0;
-    tx_r(x, 5, &FONT_S, s, dim);
-    x -= 26;
-    if (freeze) { icon(x - 12, 7, IC_FREEZE, fg); x -= 18; }
-    if (rec) { icon(x - 12, 7, IC_REC, T->bar ? fg : T->acc); x -= 18; }
-    if (running) { icon(x - 12, 7, IC_PLAY, fg); x -= 18; }
-    if (P.arp) tx_r(x, 5, &FONT_S, "ARP", dim);
-    if (!T->bar) cv_rect(10, 27, 220, 1, T->line);
-    cv_blit(0, 0);
-    tx_bg = T->bg;
+    switch (page) {
+    case PG_ENGINE: return "EDIT  ENGINE";
+    case PG_AMP: return "ENV  VOLUME";
+    case PG_TONE: return "ENV  BRIGHT";
+    case PG_LFO: return "LFO";
+    case PG_FX: return "FX  ECHO SPACE";
+    case PG_ARP: return "ARP";
+    case PG_SEQ: return "SEQ  STAIRCASE";
+    case PG_GLO: return "GLO";
+    default: return "ENDLESS MEMORY";
+    }
+}
+static uint16_t page_colour(void)               /* the title's colour and the values' */
+{
+    switch (page) {
+    case PG_ENGINE: case PG_TONE: case PG_FX: return C_MIST;
+    case PG_LFO: case PG_GLO: return C_INK;
+    case PG_SEQ: return rec ? C_RED : C_EMBER;
+    case PG_ARP: return P.arp ? C_EMBER : C_OFF;
+    default: return C_EMBER;
+    }
+}
+static void draw_title(void)
+{
+    cv_begin(UI_WIDTH - UI_BATTERY_WIDTH - 4, UI_LARGE.h, C_BG);
+    tx(0, 0, &UI_LARGE, page_title(), page_colour());
+    cv_blit(UI_LEFT, 13);
 }
 
-static void draw_footer(void)
+#if !BOARD_SMK37
+static uint8_t read_battery_level(uint32_t now)
+{
+    static uint32_t last_read;
+    static int32_t average;
+    static uint8_t level = 0xFFu;
+    if (now - last_read >= 250u) {
+        int32_t raw;
+        last_read = now;
+        raw = fm1_adc_read(FM1_ADC_BATT);
+        if (raw > 0) {
+            average = average ? average + (raw * 16 - average) / 4 : raw * 16;
+            level = average >= 591 * 16 ? 3 : average >= 561 * 16 ? 2 : average >= 531 * 16 ? 1 : 0;
+        }
+    }
+    return level;
+}
+
+static void draw_battery(uint8_t level)
+{
+    uint16_t outline = level == 0xFFu ? C_RULE : C_OFF;
+    uint32_t i;
+    cv_begin(UI_BATTERY_WIDTH, 12, C_BG);
+    cv_rect(0, 0, 24, 12, outline);
+    cv_rect(1, 1, 22, 10, C_BG);
+    cv_rect(24, 4, 3, 4, outline);
+    if (level != 0xFFu)
+        for (i = 0; i < level; i++) cv_rect(3 + (int32_t)i * 6, 3, 5, 6, level == 1 ? C_RED : C_STAR);
+    cv_blit(UI_LEFT + UI_WIDTH - UI_BATTERY_WIDTH, 17);
+}
+#endif
+
+static void note_text(char *p, uint32_t n)
+{
+    p = put(p, NOTE_NAME[n % 12u]);
+    put_int(p, (int32_t)(n / 12u) - 1, 0);
+}
+
+/* ---- the SOUND LINE, on every page: the preset and its name, the last note, what runs, the output level */
+static void draw_sound_line(void)
+{
+    char s[24], *q = s;
+    int32_t x, w = 44, x0 = UI_WIDTH - w, lv;
+    cv_begin(UI_WIDTH, 16, C_BG);
+    *q++ = 'P'; *q++ = (char)('1' + G.preset); *q++ = ' '; put(q, P.name);
+    x = tx(0, 1, &UI_SMALL, s, C_INK);
+    if (last_out < 128u) { note_text(s, last_out); tx(x + 8, 1, &UI_SMALL, s, C_MIST); }
+    x = x0 - 8;                                 /* what runs, right to left: FREEZE, REC, PLAY, ARP */
+    if (freeze) { icon(x - 12, 2, IC_FREEZE, C_MIST); x -= 16; }
+    if (rec) { icon(x - 12, 2, IC_REC, C_RED); x -= 16; }
+    if (running) { icon(x - 12, 2, IC_PLAY, C_EMBER); x -= 16; }
+    if (P.arp) tx_r(x, 1, &UI_SMALL, "ARP", C_EMBER);
+    lv = out_lev_pub * w / 26000;
+    if (lv > w) lv = w;
+    if (lv < 0) lv = 0;
+    cv_rect(x0, 6, w, 5, C_GRAPH);
+    cv_rect(x0, 6, lv, 5, lim_g < 30000 ? C_RED : C_STAR_DIM);
+    cv_rect(x0 + 20000 * w / 26000, 3, 1, 11, C_OFF);
+    cv_blit(UI_LEFT, LINE_Y);
+}
+
+/* ---- the four knobs, numbered as on the panel */
+static void draw_rows(void)
 {
     const page_t *pg = &PAGES[page];
     uint32_t i;
-    cv_begin(240, 240 - FOOT_Y, T->bg);
-    tx_bg = T->bg;
-    cv_rect(10, 0, 220, 1, T->line);
-    for (i = 0; i < 4u; i++) {                  /* one line a knob, in the knobs' order */
+    uint16_t vc = page_colour();
+    for (i = 0; i < 4u; i++) {
         const param_t *p = &pg->k[i];
-        char s[16], n[3] = {(char)('1' + i), 0, 0};
-        int32_t y = 4 + (int32_t)i * 18;
-        int hot = touched == i && fm1_ms - touched_ms < 1500u;
-        if (T->bar) { n[0] = '0'; n[1] = (char)('1' + i); }
-        tx(10, y, &FONT_S, n, T->dim);
-        tx(T->bar ? 36 : 28, y, &FONT_S, p->label, hot ? T->fg : T->dim);
+        char s[16], n[3] = {(char)('1' + i), ' ', 0};
+        int32_t x;
+        cv_begin(UI_WIDTH, UI_BODY.h, C_BG);
+        x = tx(0, 0, &UI_BODY, n, C_OFF);
+        tx(x, 0, &UI_BODY, p->label, C_INK);
         fmt_value(p, s);
-        tx_r(230, y, &FONT_S, s, hot ? T->acc : T->fg);
+        tx_r(UI_WIDTH, 0, &UI_BODY, s, vc);
+        cv_blit(UI_LEFT, ROW_Y + i * ROW_H);
     }
-    cv_blit(0, FOOT_Y);
 }
 
-/* ---- the pictures (a canvas of 240 x 132): drawn once, redrawn when something changes */
+/* ---- the hint at the bottom (or a message, for a moment) */
+static void draw_footer(void)
+{
+    const char *h;
+    uint16_t c = C_OFF;
+    if (toasting()) { h = toast; c = C_INK; }
+    else switch (page) {
+    case PG_ENGINE: h = "ALGORITHM: THE SPACING"; break;
+    case PG_AMP: case PG_TONE: h = "ENV: VOLUME  BRIGHT"; break;
+    case PG_LFO: h = "DEPTH 0: THE LFO RESTS"; break;
+    case PG_FX: h = "ECHO AND SPACE, SIDE BY SIDE"; break;
+    case PG_ARP: h = P.arp ? "ARP: OFF" : "ARP: ON"; break;
+    case PG_SEQ:
+        if (rec) { h = "REC: DONE   HOLD REC: ERASE"; c = C_RED; }
+        else h = ph_n ? "PLAY: START  STOP" : "REC: PLAY A PHRASE";
+        break;
+    case PG_GLO: h = "KEYS: THE ROOT"; break;
+    default: h = freeze ? "SEL: LET GO" : "SEL: FREEZE   REC: A PHRASE"; break;
+    }
+    cv_begin(UI_WIDTH, UI_SMALL.h, C_BG);
+    tx_c(UI_WIDTH / 2, 0, &UI_SMALL, h, c);
+    cv_blit(UI_LEFT, UI_FOOTER_Y);
+}
+
+/* ---- the pictures (a canvas of 210 x 64): drawn once, redrawn when something changes */
+#define PW UI_WIDTH
 static int32_t level_at(int32_t x, int32_t R)   /* a partial's level at x (no envelope) */
 {
     int32_t d = x - R / 2, e, b, ie, ib;
@@ -941,167 +1044,183 @@ static int32_t level_at(int32_t x, int32_t R)   /* a partial's level at x (no en
     return (e * b) >> 15;
 }
 
-static void pic_engine(void)
+static void pic_engine(void)                    /* the eight partials under their bell, where they are now */
 {
-    int32_t S = E.S, R = S * (int32_t)NP, c = climb >> 16, k, x, h, base = 104;
-    for (x = 0; x < 220; x += 3) {              /* the bell: where the sound is bright */
-        h = level_at(x * R / 220, R) * 84 >> 15;
-        cv_pset(10 + x, base - h, T->dim);
+    int32_t S = E.S, R = S * (int32_t)NP, c = climb >> 16, k, x, h, base = 62;
+    tx(0, 0, &UI_SMALL, ALG_NAME[P.alg % 6], C_MIST);
+    tx_r(PW, 0, &UI_SMALL, P.climb > 0 ? "RISING" : P.climb < 0 ? "FALLING" : "STILL", C_INK_DIM);
+    for (x = 0; x < PW; x += 3) {               /* the bell: where the sound is bright */
+        h = level_at(x * R / PW, R) * 44 >> 15;
+        cv_pset(x, base - h, C_MIST_DIM);
     }
-    cv_rect(10, base + 1, 220, 1, T->line);
-    for (k = 0; k < (int32_t)NP; k++) {         /* the partials, where they are now */
+    cv_rect(0, base + 1, PW, 1, C_RULE);
+    for (k = 0; k < (int32_t)NP; k++) {
         x = k * S + c;
         if (x >= R) x -= R;
-        h = level_at(x, R) * 84 >> 15;
-        if (h > 0) cv_rect(10 + x * 220 / R, base - h, 1, h, T->fg);
+        h = level_at(x, R) * 44 >> 15;
+        if (h > 0) cv_rect(x * PW / R, base - h, 2, h, C_MIST);
     }
-    tx(10, 114, &FONT_S, ALG_NAME[P.alg % 6], T->dim);
-    tx_r(230, 114, &FONT_S, P.climb > 0 ? "RISING" : P.climb < 0 ? "FALLING" : "STILL", T->dim);
 }
 
 static void pic_env(int tone)
 {
     int32_t a = tone ? P.ta : P.a, d = tone ? P.td : P.d, s = tone ? P.ts : P.s, r = P.r;
-    int32_t x0 = 10, top = 12, bot = 110, h = bot - top, xa, xd, xs, xr, ys;
-    xa = x0 + 4 + a * 52 / 100;
-    xd = xa + 4 + d * 52 / 100;
-    xs = xd + 36;
-    xr = xs + 4 + r * 52 / 100;
-    if (xr > 230) xr = 230;
+    int32_t top = 6, bot = 62, h = bot - top, xa, xd, xs, xr, ys;
+    uint16_t c = tone ? C_MIST : C_EMBER;
+    xa = 4 + a * 48 / 100;
+    xd = xa + 4 + d * 48 / 100;
+    xs = xd + 34;
+    xr = xs + 4 + r * 48 / 100;
+    if (xr > PW - 1) xr = PW - 1;
     ys = bot - s * h / 100;
-    cv_rect(x0, bot + 1, 220, 1, T->line);
-    cv_line(x0, bot, xa, top, T->fg);
-    cv_line(xa, top, xd, ys, T->fg);
-    cv_line(xd, ys, xs, ys, T->fg);
-    cv_line(xs, ys, xr, bot, T->fg);
-    if (tone) tx(10, 114, &FONT_S, P.tamt >= 0 ? "OPENS UP" : "CLOSES DOWN", T->dim);
+    cv_rect(0, bot + 1, PW, 1, C_RULE);
+    cv_line(0, bot, xa, top, c);
+    cv_line(xa, top, xd, ys, c);
+    cv_line(xd, ys, xs, ys, c);
+    cv_line(xs, ys, xr, bot, c);
+    if (tone) tx_r(PW, 0, &UI_SMALL, P.tamt >= 0 ? "OPENS UP" : "CLOSES DOWN", C_INK_DIM);
+    else tx_r(PW, 0, &UI_SMALL, "EVERY NOTE", C_INK_DIM);
 }
 
 static void pic_lfo(void)
 {
-    int32_t x, y, py = 0, mid = 60, amp = 10 + P.ldepth * 40 / 100;
-    for (x = 0; x < 220; x++) {
-        uint32_t ph = (uint32_t)x * (0xFFFFFFFFu / 110u);
-        int32_t v = P.lshape >= 4 ? (int32_t)(((uint32_t)x / 22u * 2654435761u) >> 16 & 0xFFFFu) - 32768 : lfo_shape_at(ph, P.lshape);
-        if (P.lshape == 5 && x % 22) {          /* drift: glide between the random points */
-            int32_t a = (int32_t)(((uint32_t)x / 22u * 2654435761u) >> 16 & 0xFFFFu) - 32768;
-            int32_t b = (int32_t)(((uint32_t)(x / 22 + 1) * 2654435761u) >> 16 & 0xFFFFu) - 32768;
-            v = a + (b - a) * (x % 22) / 22;
+    int32_t x, y, py = 0, mid = 38, amp = 4 + P.ldepth * 20 / 100;
+    for (x = 0; x < PW; x++) {
+        uint32_t ph = (uint32_t)x * (0xFFFFFFFFu / 105u);
+        int32_t v = P.lshape >= 4 ? (int32_t)(((uint32_t)x / 21u * 2654435761u) >> 16 & 0xFFFFu) - 32768 : lfo_shape_at(ph, P.lshape);
+        if (P.lshape == 5 && x % 21) {          /* drift: glide between the random points */
+            int32_t a = (int32_t)(((uint32_t)x / 21u * 2654435761u) >> 16 & 0xFFFFu) - 32768;
+            int32_t b = (int32_t)(((uint32_t)(x / 21 + 1) * 2654435761u) >> 16 & 0xFFFFu) - 32768;
+            v = a + (b - a) * (x % 21) / 21;
         }
         y = mid - (v * amp >> 15);
-        if (x) cv_line(10 + x - 1, py, 10 + x, y, T->fg);
+        if (x) cv_line(x - 1, py, x, y, P.ldepth ? C_INK : C_INK_DIM);
         py = y;
     }
-    cv_rect(10, mid, 220, 1, T->line);
-    tx(10, 114, &FONT_S, "MOVES", T->dim);
-    tx(64, 114, &FONT_S, DEST_NAME[P.ldest % 5], T->fg);
+    cv_rect(0, mid, PW, 1, C_RULE);
+    {
+        int32_t xx = tx(0, 0, &UI_SMALL, "MOVES ", C_INK_DIM);
+        tx(xx, 0, &UI_SMALL, DEST_NAME[P.ldest % 5], C_EMBER);
+    }
 }
 
 static void pic_fx(void)                        /* the sound splits: echo and space side by side, then together */
 {
-    int32_t y1 = 34, y2 = 78, w;
-    cv_rect(10, 56, 30, 1, T->dim);
-    cv_rect(40, y1, 1, y2 - y1 + 1, T->dim);
-    cv_rect(200, y1, 1, y2 - y1 + 1, T->dim);
-    cv_rect(200, 56, 30, 1, T->dim);
-    tx(52, y1 - 20, &FONT_S, "ECHO", T->fg);
-    tx(52, y2 - 20, &FONT_S, "SPACE", T->fg);
-    cv_rect(40, y1, 160, 1, T->line);
-    cv_rect(40, y2, 160, 1, T->line);
-    w = P.echo * 160 / 100; if (w) cv_rect(40, y1 - 1, w, 3, T->fg);
-    w = P.space * 160 / 100; if (w) cv_rect(40, y2 - 1, w, 3, T->fg);
-    tx(10, 114, &FONT_S, "TONE", T->dim);
-    tx_r(230, 114, &FONT_S, P.tone >= 95 ? "OPEN" : P.tone >= 60 ? "SOFT" : "DARK", T->dim);
+    int32_t y1 = 22, y2 = 50, w;
+    cv_rect(0, 36, 20, 1, C_INK_DIM);
+    cv_rect(20, y1, 1, y2 - y1 + 1, C_INK_DIM);
+    cv_rect(PW - 21, y1, 1, y2 - y1 + 1, C_INK_DIM);
+    cv_rect(PW - 21, 36, 20, 1, C_INK_DIM);
+    tx(30, y1 - 16, &UI_SMALL, "ECHO", C_INK);
+    tx(30, y2 - 16, &UI_SMALL, "SPACE", C_INK);
+    tx_r(PW - 30, y1 - 16, &UI_SMALL, ETIME_NAME[P.etime % 7], C_INK_DIM);
+    tx_r(PW - 30, y2 - 16, &UI_SMALL, P.tone >= 95 ? "OPEN" : P.tone >= 60 ? "SOFT" : "DARK", C_INK_DIM);
+    cv_rect(20, y1, PW - 40, 1, C_RULE);
+    cv_rect(20, y2, PW - 40, 1, C_RULE);
+    w = P.echo * (PW - 40) / 100; if (w) cv_rect(20, y1 - 1, w, 3, C_MIST);
+    w = P.space * (PW - 40) / 100; if (w) cv_rect(20, y2 - 1, w, 3, C_MIST);
 }
 
 static void pic_arp(void)
 {
     uint32_t n = arp_build(), i;
-    if (!P.arp) { tx_c(120, 44, &FONT_L, "OFF", T->dim); tx_c(120, 90, &FONT_S, "PRESS ARP TO START", T->dim); return; }
-    if (!n) { tx_c(120, 52, &FONT_S, "HOLD SOME KEYS", T->dim); return; }
+    if (!P.arp) { tx_c(PW / 2, 14, &UI_LARGE, "OFF", C_INK_DIM); tx_c(PW / 2, 44, &UI_SMALL, "PRESS ARP TO START", C_INK_DIM); return; }
+    if (!n) { tx_c(PW / 2, 24, &UI_SMALL, "HOLD SOME KEYS", C_INK_DIM); return; }
     {
-        uint32_t lo = 127, hi = 0, w = 220u / n;
+        uint32_t lo = 127, hi = 0, w = (uint32_t)PW / n;
         if (w > 24u) w = 24u;
         for (i = 0; i < n; i++) { if (arp_notes[i] < lo) lo = arp_notes[i]; if (arp_notes[i] > hi) hi = arp_notes[i]; }
         for (i = 0; i < n; i++) {
-            int32_t y = hi > lo ? 100 - (int32_t)(arp_notes[i] - lo) * 84 / (int32_t)(hi - lo) : 60;
-            cv_rect(10 + (int32_t)(i * w), y, (int32_t)w - 4, 4, T->fg);
+            int32_t y = hi > lo ? 56 - (int32_t)(arp_notes[i] - lo) * 50 / (int32_t)(hi - lo) : 30;
+            cv_rect((int32_t)(i * w), y, (int32_t)w - 4, 4, C_EMBER);
         }
     }
-}
-
-static void note_text(char *p, uint32_t n)
-{
-    p = put(p, NOTE_NAME[n % 12u]);
-    put_int(p, (int32_t)(n / 12u) - 1, 0);
 }
 
 static void pic_stairs(void)                    /* the phrase as a step, its repeats as a staircase */
 {
     uint32_t i, reps = P.sreps >= REPS_ENDLESS ? 6u : (uint32_t)P.sreps, cur;
-    int32_t bw, x0 = 10, dir = P.smove > 0 ? 1 : P.smove < 0 ? -1 : 0, rise;
+    int32_t bw, dir = P.smove > 0 ? 1 : P.smove < 0 ? -1 : 0, rise;
     char s[48], *q = s;
     if (!ph_n) {
-        tx_c(120, 36, &FONT_S, "NO PHRASE YET", T->fg);
-        tx_c(120, 60, &FONT_S, "PRESS REC, PLAY 2 TO 8", T->dim);
-        tx_c(120, 78, &FONT_S, "NOTES, THEN PRESS PLAY", T->dim);
+        tx_c(PW / 2, 8, &UI_SMALL, "NO PHRASE YET", C_INK);
+        tx_c(PW / 2, 28, &UI_SMALL, "PRESS REC, PLAY 2 TO 8 NOTES,", C_INK_DIM);
+        tx_c(PW / 2, 44, &UI_SMALL, "THEN PRESS PLAY", C_INK_DIM);
         return;
     }
     if (reps > 6u) reps = 6u;
     if (reps < 1u) reps = 1u;
-    bw = 220 / (int32_t)reps;
-    rise = dir ? 72 / (int32_t)reps : 0;
+    bw = PW / (int32_t)reps;
+    rise = dir ? 34 / (int32_t)reps : 0;
     cur = running ? st_rep % reps : 99u;
-    for (i = 0; i < reps; i++) {
-        int32_t y = dir >= 0 ? 92 - (int32_t)i * rise : 20 + (int32_t)i * rise;
-        uint32_t k;
-        for (k = 0; k < ph_n; k++) {            /* the phrase, small, in each step */
-            int32_t nx = x0 + (int32_t)i * bw + 2 + (int32_t)k * (bw - 6) / (int32_t)ph_n;
-            int32_t ny = y - 2 - ((int32_t)ph_note[k] % 12) / 2;
-            cv_rect(nx, ny, (bw - 6) / (int32_t)ph_n - 1 > 1 ? (bw - 6) / (int32_t)ph_n - 1 : 1, 2, i == cur ? T->acc : T->dim);
-        }
-        cv_rect(x0 + (int32_t)i * bw, y + 4, bw - 2, 1, i == cur ? T->acc : T->fg);
-    }
-    if (P.sreps >= REPS_ENDLESS) tx_r(230, dir >= 0 ? 4 : 98, &FONT_S, "...", T->dim);
     for (i = 0; i < ph_n; i++) { note_text(q, ph_note[i]); while (*q) q++; *q++ = ' '; *q = 0; }
-    tx(10, 114, &FONT_S, s, T->dim);
+    tx(0, 0, &UI_SMALL, s, C_MIST);
+    if (P.sreps >= REPS_ENDLESS) tx_r(PW, 0, &UI_SMALL, "...", C_INK_DIM);
+    for (i = 0; i < reps; i++) {
+        int32_t y = dir >= 0 ? 56 - (int32_t)i * rise : 22 + (int32_t)i * rise;
+        uint32_t k;
+        uint16_t c = i == cur ? C_EMBER : mix565(C_INK_DIM, C_INK, i * 256u / reps);
+        for (k = 0; k < ph_n; k++) {            /* the phrase, small, in each step */
+            int32_t nw = (bw - 6) / (int32_t)ph_n - 1;
+            int32_t nx = (int32_t)i * bw + 2 + (int32_t)k * (bw - 6) / (int32_t)ph_n;
+            int32_t ny = y - 2 - ((int32_t)ph_note[k] % 12) / 2;
+            cv_rect(nx, ny, nw > 1 ? nw : 1, 2, i == cur ? C_EMBER : C_MIST_DIM);
+        }
+        cv_rect((int32_t)i * bw, y + 4, bw - 2, 1, c);
+    }
 }
 
 static void pic_glo(void)
 {
-    char s[8];
-    uint32_t t = (uint32_t)G.tempo;
-    put_int(s, (int32_t)t, 0);
-    tx_c(120, 14, &FONT_L, s, T->fg);
-    tx_c(120, 50, &FONT_S, ext_seen ? "BPM, FROM MIDI CLOCK" : "BPM", T->dim);
-    {
-        char r[32], *q = r;
-        q = put(q, NOTE_NAME[(G.root + 24) % 12]);
-        q = put(q, "  ");
-        put(q, SCALES[G.scale % NSCALE].full);
-        tx_c(120, 80, &FONT_S, r, T->fg);
-    }
-    tx_c(120, 112, &FONT_S, "THE KEYS SET THE ROOT", T->dim);
+    char s[24], *q;
+    int32_t x;
+    put_int(s, G.tempo, 0);
+    x = tx(0, 4, &UI_LARGE, s, C_INK);
+    tx(x + 6, 10, &UI_SMALL, ext_seen ? "BPM, MIDI CLOCK" : "BPM", C_INK_DIM);
+    q = put(s, NOTE_NAME[(G.root + 24) % 12]);
+    q = put(q, "  ");
+    put(q, SCALES[G.scale % NSCALE].full);
+    tx(0, 40, &UI_BODY, s, C_MIST);
 }
 
-static void pic_stage(void)                     /* a circle, the climb as a dot on it, the last note big */
+static void pic_filters(void)                   /* HOME: the high-pass and the low-pass, as the sound meets them */
 {
-    int32_t cx = 120, cy = 64, r = 58, S = E.S;
+    int32_t x, y, py = 0, base = 52, cx = 31, cy = 32, r = 27, S = E.S;
+    int32_t hx, lx, hq = P.hpq, lq = P.lpq, x0 = 74, w = PW - x0;
     uint32_t ang = (uint32_t)((climb >> 16) * 1024 / (S ? S : 1));
     char s[8];
-    circle(cx, cy, r, T->line);
-    disc(cx + (isin(ang) * r >> 15), cy - (icos(ang) * r >> 15), 3, T->fg);
-    if (running && ph_n) {
+    circle(cx, cy, r, C_RULE);                  /* the climb: a dot going round */
+    disc(cx + (isin(ang) * r >> 15), cy - (icos(ang) * r >> 15), 2, C_MIST);
+    if (running && ph_n) {                      /* the staircase's note: a dot going round outside */
         uint32_t a2 = st_idx * 1024u / ph_n;
-        disc(cx + (isin(a2) * (r - 10) >> 15), cy - (icos(a2) * (r - 10) >> 15), 2, T->acc);
+        disc(cx + (isin(a2) * (r + 1) >> 15), cy - (icos(a2) * (r + 1) >> 15), 3, C_EMBER);
     }
-    if (last_out < 128u) { note_text(s, last_out); tx_c(cx, cy - 16, &FONT_L, s, T->fg); }
+    if (last_out < 128u) { note_text(s, last_out); tx_c(cx, cy - 8, &UI_BODY, s, C_INK); }
+    hx = P.hpf * w / 100;
+    lx = P.lpf * w / 100;
+    for (x = 0; x < w; x++) {                   /* the response: steep below HP, steep above LP, a peak at each */
+        int32_t lev = 0, d;
+        if (x < hx) lev -= (hx - x) * 3;
+        if (x > lx) lev -= (x - lx) * 3;
+        d = iabs(x - hx); if (d < 10) lev += hq * (10 - d) / 70;
+        d = iabs(x - lx); if (d < 10) lev += lq * (10 - d) / 70;
+        y = base - 26 - lev;
+        if (y < 2) y = 2;
+        if (y > base) y = base;
+        cv_rect(x0 + x, y + 1, 1, base - y, C_GRAPH);
+        if (x) cv_line(x0 + x - 1, py, x0 + x, y, C_MIST);
+        py = y;
+    }
+    cv_rect(x0, base + 1, w, 1, C_RULE);
+    cv_rect(x0 + (hx < w ? hx : w - 1), base + 3, 1, 5, C_EMBER);
+    cv_rect(x0 + (lx < w ? lx : w - 1), base + 3, 1, 5, C_EMBER);
+    tx(x0, 0, &UI_SMALL, "HP", C_INK_DIM);
+    tx_r(PW, 0, &UI_SMALL, "LP", C_INK_DIM);
 }
 
 static void draw_main(void)
 {
-    cv_begin(240, MAIN_H, T->bg);
-    tx_bg = T->bg;
+    cv_begin(PW, PIC_H, C_BG);
     switch (page) {
     case PG_ENGINE: pic_engine(); break;
     case PG_AMP: pic_env(0); break;
@@ -1111,157 +1230,47 @@ static void draw_main(void)
     case PG_ARP: pic_arp(); break;
     case PG_SEQ: pic_stairs(); break;
     case PG_GLO: pic_glo(); break;
-    default: pic_stage(); break;
+    default: pic_filters(); break;
     }
-    cv_blit(0, MAIN_Y);
+    cv_blit(UI_LEFT, PIC_Y);
 }
 
-/* ---- the boot screen: three logos to choose from */
-/* ---- the boot logos (EM_LOGO 0..9). Each draws its mark in a 240 x 120 strip; the name sits below it.
- * Mono look: one light colour, its fades towards black, and a single orange point. */
-static uint16_t fade(uint32_t t) { return mix565(T->bg, T->fg, t); }   /* t 0..256 */
-static void sq(int32_t cx, int32_t cy, int32_t r, uint16_t c) { cv_rect(cx - r, cy - r, 2 * r, 2 * r, c); }
-
-static void logo_rise(void)                     /* 0 RISE: two ramps of bars, bright in the middle, dim at both ends (a Shepard tone) */
+static void draw_page_frame(void)               /* a new page: the rules, the title, everything */
 {
-    int32_t i, n = 16, x0 = 120 - n * 6;
-    for (i = 0; i < n; i++) {
-        int32_t h = 14 + (i % 8) * 10, d = i * 2 - (n - 1);
-        uint32_t t = (uint32_t)(256 - d * d * 200 / ((n - 1) * (n - 1)));
-        cv_rect(x0 + i * 12, 100 - h, 4, h, fade(t));
-    }
-    cv_rect(x0 + 8 * 12, 6, 4, 4, T->acc);      /* where the next ramp begins */
+    lcd_fill(0, 0, 240, 240, C_BG);
+    ui_divider(40, C_RULE);
+    ui_divider(211, C_RULE);
+    draw_title();
 }
-static void logo_clock(void)                    /* 1 CLOCK: twelve notes round a circle, each longer than the last, the longest next to the shortest */
+
+/* ---- the boot logo (tools/gen_boot_logo.py): a staircase with no top */
+static void draw_boot(void)
 {
-    uint32_t i;
-    for (i = 0; i < 12u; i++) {
-        uint32_t a = i * 1024u / 12u;
-        int32_t r0 = 50 - 2 - (int32_t)i * 2, r1 = 50, k, sx = isin(a), cy = -icos(a);
-        for (k = r0; k <= r1; k++) {
-            cv_pset(120 + (sx * k >> 15), 60 + (cy * k >> 15), i == 11u ? T->acc : T->fg);
-            cv_pset(121 + (sx * k >> 15), 60 + (cy * k >> 15), i == 11u ? T->acc : T->fg);
+    uint32_t run = 0, remaining = 0, y;
+    uint16_t color = 0;
+    lcd_fill(0, 0, 240, 240, C_BG);
+    for (y = 0; y < BOOT_LOGO_HEIGHT; y += cv_h) {
+        uint16_t *pixel;
+        uint32_t pixels;
+        cv_begin(BOOT_LOGO_WIDTH, BOOT_LOGO_HEIGHT - y, C_BG);
+        pixel = cv_px;
+        pixels = cv_w * cv_h;
+        while (pixels) {
+            uint32_t count;
+            if (!remaining) {
+                remaining = boot_logo_runs[run++];
+                color = swap16(boot_logo_runs[run++]);
+            }
+            count = remaining < pixels ? remaining : pixels;
+            remaining -= count;
+            pixels -= count;
+            while (count--) *pixel++ = color;
         }
+        cv_blit(BOOT_LOGO_X, BOOT_LOGO_Y + y);
     }
-}
-static void logo_fade(void)                     /* 2 FADE: notes, newest first, each a little smaller and dimmer */
-{
-    int32_t i, x = 36;
-    for (i = 0; i < 8; i++) {
-        int32_t r = 9 - i;
-        sq(x, 60, r, i ? fade((uint32_t)(256 - i * 30)) : T->acc);
-        x += 2 * r + 9;
-    }
-}
-static void logo_freeze(void)                   /* 3 FREEZE: a wave that, past the orange line, is held still */
-{
-    int32_t x, py = 60;
-    for (x = 20; x < 120; x++) {
-        int32_t y = 60 - (isin((uint32_t)(x - 20) * 1024u / 40u) * 26 >> 15);
-        cv_line(x - 1, py, x, y, T->fg);
-        py = y;
-    }
-    cv_rect(119, 22, 2, 76, T->acc);
-    for (x = 124; x < 220; x += 6) cv_rect(x, 59, 3, 2, T->fg);
-}
-static void logo_spiral(void)                   /* 4 SPIRAL: pitch climbing round and round, the old turns dimmer */
-{
-    uint32_t a;
-    int32_t px = 0, py = 0;
-    for (a = 0; a <= 3u * 1024u; a += 6u) {
-        int32_t r = 6 + (int32_t)a * 48 / 3072, x = 120 + (isin(a) * r >> 15), y = 60 - (icos(a) * r >> 15);
-        if (a) cv_line(px, py, x, y, fade(40u + a * 216u / 3072u));
-        px = x; py = y;
-    }
-    disc(px, py, 3, T->acc);
-}
-static void logo_grid(void)                     /* 5 GRID: a pixel staircase climbing an 8 x 8 grid */
-{
-    int32_t i, j;
-    for (j = 0; j < 8; j++)
-        for (i = 0; i < 8; i++) {
-            int32_t x = 64 + i * 14, y = 4 + (7 - j) * 14, on = i == j || i == j + 1;
-            if (i == 7 && j == 7) cv_rect(x, y, 12, 12, T->acc);
-            else if (on) cv_rect(x, y, 12, 12, T->fg);
-            else cv_rect(x + 5, y + 5, 2, 2, T->line);
-        }
-}
-static void logo_echo(void)                     /* 6 ECHO: one note, its echoes spreading and fading */
-{
-    int32_t i;
-    for (i = 5; i >= 1; i--) circle(120, 60, 10 * i + 4, fade((uint32_t)(300 - i * 50)));
-    disc(120, 60, 5, T->acc);
-}
-static void logo_loop(void)                     /* 7 LOOP: an endless figure eight, a fading trail behind an orange head */
-{
-    uint32_t a, b;
-    for (a = 0; a < 1024u; a += 4u) {
-        int32_t s, c, x, y;
-        b = a + 160u;                           /* the trail ends on the right loop, not at the crossing */
-        s = isin(b); c = icos(b);
-        x = 120 + (s * 76 >> 15); y = 60 + ((s * c >> 15) * 44 >> 15);
-        cv_rect(x, y, 2, 2, fade(20u + a * 236u / 1024u));
-    }
-    b = 160u + 1020u;
-    disc(121 + (isin(b) * 76 >> 15), 61 + ((isin(b) * icos(b) >> 15) * 44 >> 15), 4, T->acc);
-}
-static void logo_word(void)                     /* 8 WORD: the name climbs a step per letter */
-{
-    static const char W[] = "ENDLESS";
-    char ch[2] = {0, 0};
-    int32_t i;
-    for (i = 0; i < 7; i++) {
-        ch[0] = W[i];
-        tx(64 + i * 16, 74 - i * 9, &FONT_L, ch, T->fg);
-    }
-    cv_rect(64 + 7 * 16, 74 - 6 * 9 + 2, 6, 6, T->acc);
-}
-static void logo_mono(void)                     /* 9 MONOGRAM: E and M in big pixels, the M's middle a staircase */
-{
-    static const char *const G[7] = {
-        "#####.#...#",
-        "#.....##.##",
-        "#.....#.#.#",
-        "####..#...#",
-        "#.....#...#",
-        "#.....#...#",
-        "#####.#...#",
-    };
-    int32_t i, j, u = 10, x0 = 120 - 11 * u / 2, y0 = 60 - 7 * u / 2;
-    for (j = 0; j < 7; j++)
-        for (i = 0; i < 11; i++)
-            if (G[j][i] == '#') cv_rect(x0 + i * u, y0 + j * u, u - 1, u - 1, (i == 8 && j == 2) ? T->acc : T->fg);
-}
-
-static void draw_boot(uint32_t which)
-{
-    static const char FADED[] = "MEMORY";
-    lcd_fill(0, 0, 240, 240, T->bg);
-    tx_bg = T->bg;
-    cv_begin(240, 120, T->bg);
-    switch (which % 10u) {
-    case 0: logo_rise(); break;
-    case 1: logo_clock(); break;
-    case 2: logo_fade(); break;
-    case 3: logo_freeze(); break;
-    case 4: logo_spiral(); break;
-    case 5: logo_grid(); break;
-    case 6: logo_echo(); break;
-    case 7: logo_loop(); break;
-    case 8: logo_word(); break;
-    default: logo_mono(); break;
-    }
-    cv_blit(0, 20);
-    cv_begin(240, 90, T->bg);
-    if (which % 10u == 8u) {                    /* MEMORY fades letter by letter */
-        char ch[2] = {0, 0};
-        int32_t i;
-        for (i = 0; i < 6; i++) { ch[0] = FADED[i]; tx(96 + i * 8, 4, &FONT_S, ch, fade((uint32_t)(256 - i * 36))); }
-    } else {
-        tx_c(120, 4, &FONT_S, "ENDLESS MEMORY", T->fg);
-    }
-    tx_c(120, 66, &FONT_S, APP_VER, T->dim);
-    cv_blit(0, 140);
+    cv_begin(UI_WIDTH, UI_SMALL.h, C_BG);
+    tx_c(UI_WIDTH / 2, 0, &UI_SMALL, "v" APP_VER, C_OFF);
+    cv_blit(UI_LEFT, 222);
 }
 
 /* ================================================================ MIDI */
@@ -1296,7 +1305,10 @@ static void app_main(void)
 {
     uint32_t prev = 0, k, t_glob = 0, glob_dirty = 0, main_ms = 0, foot_dirty = 1, head_dirty = 1, main_dirty = 1;
     uint32_t hold_btn = 0xFFu, hold_used = 0, hold_from = 0, save_held = 0, save_to = 0, rec_down_ms = 0, rec_down = 0;
-    uint32_t sig = 0, last_sig = 1, head_sig = 0, last_head = 1;
+    uint32_t sig = 0, last_sig = 1, head_sig = 0, last_head = 1, drawn_page = 0xFFu, title_sig = ~0u, foot_sig = ~0u, line_ms = 0;
+#if !BOARD_SMK37
+    uint8_t battery_drawn = 0xFEu;
+#endif
     uint8_t keynote[27] = {0}, keyplays[27] = {0};
     uint32_t led_lit[27];
     for (k = 0; k < 27u; k++) led_lit[k] = 9;
@@ -1307,12 +1319,11 @@ static void app_main(void)
         G.ver = 2; G.tempo = 96; G.scale = 0; G.root = 0; G.ch = 0; G.oct = 0; G.preset = 0;
     }
     preset_load((uint32_t)G.preset);
-    draw_boot(EM_LOGO);
+    draw_boot();
     {
         uint32_t t0 = fm1_ms;
-        while (fm1_ms - t0 < 1500u) platform_poll();
+        while (fm1_ms - t0 < BOOT_LOGO_MS) platform_poll();
     }
-    lcd_fill(0, 0, 240, 240, T->bg);
     clk_last = em_ticks();
 
     for (;;) {
@@ -1337,7 +1348,6 @@ static void app_main(void)
                     while (r > 12) r -= 12;
                     while (r < -12) r += 12;
                     G.root = (int16_t)r; glob_dirty = 1; t_glob = fm1_ms; foot_dirty = main_dirty = 1;
-                    touched = 2; touched_ms = fm1_ms;
                     keyplays[k] = 0;
                 } else {
                     keyplays[k] = 1;
@@ -1364,7 +1374,6 @@ static void app_main(void)
                 if (id == BTN_ENV) pg = page == PG_AMP ? PG_TONE : page == PG_TONE ? PG_AMP : page_env;
                 if (id == BTN_ARP) { P.arp = !P.arp; say(P.arp ? "ARP ON" : "ARP OFF"); if (!P.arp) voices_all_off(); }
                 page = pg;
-                touched = 9;
                 if (pg == PG_AMP || pg == PG_TONE) page_env = pg;
             }
             if (hold_btn != 0xFFu && (rel >> hold_btn & 1u)) {   /* let go: back where we were, if a knob was turned */
@@ -1409,7 +1418,6 @@ static void app_main(void)
                 engine_set();
                 foot_dirty = main_dirty = 1;
                 hold_used = 1;
-                touched = k; touched_ms = fm1_ms;
             }
         if ((e = fm1_enc_take(ENC_SELECT)) != 0) {   /* the tempo, everywhere */
             int32_t v = G.tempo + e;
@@ -1477,12 +1485,21 @@ static void app_main(void)
 
         /* ---- the screen: only what changed; a few pictures follow the sound, at most 6 times a second */
         idle_ok = 1;
+        if (page != drawn_page) {               /* a new page: everything */
+            drawn_page = page;
+            draw_page_frame();
+            title_sig = (uint32_t)page_colour();
+            head_dirty = main_dirty = foot_dirty = 1;
+#if !BOARD_SMK37
+            battery_drawn = 0xFEu;
+#endif
+        }
+        if ((uint32_t)page_colour() != title_sig) { title_sig = (uint32_t)page_colour(); draw_title(); foot_dirty = 1; }
         head_sig = (uint32_t)running | rec << 1 | (uint32_t)freeze << 2 | (uint32_t)P.arp << 3 | (uint32_t)G.preset << 4 |
-                   (toast[0] && fm1_ms - toast_ms < 1400u) << 8;
-        if (head_dirty || head_sig != last_head || (toast[0] && fm1_ms - toast_ms < 1400u && head_dirty)) {
-            head_dirty = 0; last_head = head_sig;
-            if (toast[0] && fm1_ms - toast_ms >= 1400u) toast[0] = 0;
-            draw_header();
+                   last_out << 8 | (uint32_t)(out_lev_pub >> 10) << 16 | (uint32_t)(lim_g < 30000) << 26;
+        if (head_dirty || (head_sig != last_head && fm1_ms - line_ms >= 60u)) {
+            head_dirty = 0; last_head = head_sig; line_ms = fm1_ms;
+            draw_sound_line();
         }
         if (page == PG_STAGE) sig = (uint32_t)(climb >> 22) ^ last_out << 10 ^ st_idx << 18 ^ running << 24;
         else if (page == PG_ENGINE) sig = (uint32_t)(climb >> 20);
@@ -1494,11 +1511,19 @@ static void app_main(void)
             main_dirty = 0; last_sig = sig; main_ms = fm1_ms;
             draw_main();
         }
-        if (foot_dirty || (touched < 4u && fm1_ms - touched_ms >= 1500u && fm1_ms - touched_ms < 1600u)) {
+        {
+            uint32_t fs = (uint32_t)toasting() ^ (uint32_t)toast_ms << 1 ^ (uint32_t)page << 24 ^ rec << 28 ^
+                          (uint32_t)P.arp << 29 ^ (uint32_t)(ph_n != 0) << 30 ^ (uint32_t)freeze << 31;
+            if (foot_dirty) draw_rows();
+            if (foot_dirty || fs != foot_sig) { foot_sig = fs; draw_footer(); }
             foot_dirty = 0;
-            if (touched < 4u && fm1_ms - touched_ms >= 1500u) touched = 9;
-            draw_footer();
         }
+#if !BOARD_SMK37
+        {
+            uint8_t lv = read_battery_level(fm1_ms);
+            if (lv != battery_drawn) { draw_battery(lv); battery_drawn = lv; }
+        }
+#endif
         idle_ok = 0;
 
         if (glob_dirty && quiet() && fm1_ms - t_glob > 3000u) {   /* the global settings, when silent */

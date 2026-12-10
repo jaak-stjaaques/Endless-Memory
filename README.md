@@ -1,12 +1,12 @@
 # Endless Memory
 
 <p align="center">
-  <img src="docs/screenshots/boot.png" width="320" alt="Endless Memory boot screen: the word ENDLESS climbing a step per letter, MEMORY fading, version 0.5.1">
-  <img src="docs/screenshots/home-freeze.png" width="320" alt="HOME page with the last note, the climb circle and the four filter knobs">
+  <img src="docs/screenshots/boot.png" width="320" alt="Endless Memory boot screen: a staircase fading in at the bottom and out at the top, an orange note on its brightest step, version 0.5.3">
+  <img src="docs/screenshots/home-freeze.png" width="320" alt="HOME page with the last note, the climb circle, the filters' shape and the four filter knobs">
 </p>
 <p align="center">
-  <img src="docs/screenshots/staircase.png" width="320" alt="STAIRCASE page: a four-note phrase moving up one scale step each repeat">
-  <img src="docs/screenshots/engine.png" width="320" alt="ENGINE page: the eight partials under their bell of brightness">
+  <img src="docs/screenshots/staircase.png" width="320" alt="SEQ STAIRCASE page: a four-note phrase moving up one scale step each repeat">
+  <img src="docs/screenshots/engine.png" width="320" alt="EDIT ENGINE page: the eight partials under their bell of brightness">
 </p>
 
 > [!WARNING]
@@ -27,7 +27,7 @@ all with a high-pass and a low-pass filter on the home page.
 
 [Read the operator manual](docs/OPERATOR-MANUAL.md) · [Build and test](docs/BUILDING.md) · [Credits and licenses](LICENSING.md)
 
-**Version 0.5.1** builds as `endless-memory-0.5.1.fwsc`. The host tests and the
+**Version 0.5.3** builds as `endless-memory-0.5.3.fwsc`. The host tests and the
 simulated installer checks passed. It has **not yet been installed on a physical
 FM‑1**, so installation and power-cycle persistence still need verification.
 
