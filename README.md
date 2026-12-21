@@ -1,7 +1,7 @@
 # Endless Memory
 
 <p align="center">
-  <img src="docs/screenshots/boot.png" width="320" alt="Endless Memory boot screen: a staircase fading in at the bottom and out at the top, an orange note on its brightest step, version 0.5.3">
+  <img src="docs/screenshots/boot.png" width="320" alt="Endless Memory boot screen: a staircase fading in at the bottom and out at the top, an orange note on its brightest step, version 0.5.4">
   <img src="docs/screenshots/home-freeze.png" width="320" alt="HOME page with the last note, the climb circle, the filters' shape and the four filter knobs">
 </p>
 <p align="center">
@@ -27,7 +27,7 @@ all with a high-pass and a low-pass filter on the home page.
 
 [Read the operator manual](docs/OPERATOR-MANUAL.md) · [Build and test](docs/BUILDING.md) · [Credits and licenses](LICENSING.md)
 
-**Version 0.5.3** builds as `endless-memory-0.5.3.fwsc`. The host tests and the
+**Version 0.5.4** builds as `endless-memory-0.5.4.fwsc`. The host tests and the
 simulated installer checks passed. It has **not yet been installed on a physical
 FM‑1**, so installation and power-cycle persistence still need verification.
 

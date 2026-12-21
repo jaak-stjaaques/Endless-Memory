@@ -1,6 +1,6 @@
 # Endless Memory operator manual
 
-For **Endless Memory 0.5.3** on the **M‑VAVE FM‑1**.
+For **Endless Memory 0.5.4** on the **M‑VAVE FM‑1**.
 
 > [!WARNING]
 > Tested on a real FM‑1, but use at your own risk.
@@ -21,11 +21,11 @@ Every labelled button does what its label says. Only two have new jobs: **SEL** 
 ## Play in a browser
 
 Open the [FM‑1 emulator](https://joakimeriksson.github.io/fm1-emu/), load
-`endless-memory-0.5.3.fwsc` and press **Start** to enable audio.
+`endless-memory-0.5.4.fwsc` and press **Start** to enable audio.
 
 ## Install
 
-Download `endless-memory-0.5.3.fwsc` from the [releases](https://github.com/jaak-stjaaques/Endless-Memory/releases)
+Download `endless-memory-0.5.4.fwsc` from the [releases](https://github.com/jaak-stjaaques/Endless-Memory/releases)
 and install it with the M‑VAVE updater or M‑Flasher like any other FM‑1 firmware.
 
 ## Make your first staircase

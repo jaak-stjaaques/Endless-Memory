@@ -1243,7 +1243,7 @@ static void draw_page_frame(void)               /* a new page: the rules, the ti
     draw_title();
 }
 
-/* ---- the boot logo (tools/gen_boot_logo.py): a staircase with no top */
+/* ---- the boot logo (tools/gen_boot_logo.py): a staircase fading in and out */
 static void draw_boot(void)
 {
     uint32_t run = 0, remaining = 0, y;
