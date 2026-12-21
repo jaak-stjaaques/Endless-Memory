@@ -33,7 +33,7 @@ firmware built from it, give them its complete source under the same licence too
 
 ## Logos
 
-The Endless Memory boot screen is [a staircase with no top](assets/endless-memory-boot.png) (`assets/logo.png`),
+The Endless Memory boot screen is [a staircase fading in and out](assets/endless-memory-boot.png) (`assets/logo.png`),
 drawn by `tools/gen_boot_logo.py` and shown from `firmware/gen/em_boot_logo.h`, under the GPL like the rest of the
 app. It replaces Dinghy's logo (the designburg signet, which marks Dinghy itself and is not part of this tree).
 

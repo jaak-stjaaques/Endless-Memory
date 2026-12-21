@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.4
+
+- The boot screen no longer shows a sentence under the name: only the logo, the name and the version.
+- New boot screenshot in the README and the manual, and a new Firmware Hub card.
+- Nothing else changed from 0.5.3.
+
 ## 0.5.3
 
 - New screens in the style of the family (TELLTALE, SWELL, SEQOSC, LARSEN, SKIRL): IBM Plex Mono on a dark blue

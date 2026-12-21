@@ -78,9 +78,6 @@ for row, (text, y) in enumerate((("ENDLESS", 150), ("MEMORY", 176))):
         fade = 1.0 if row == 0 else 1.0 - 0.11 * i      # MEMORY fades as it goes
         d.text((x, y * S), ch, font=font, fill=mix(INK, fade))
         x += w + gap
-small = ImageFont.truetype(str(root / "assets/fonts/IBMPlexMono-Medium.ttf"), 9 * S)
-sub = "A STAIRCASE WITH NO TOP"
-d.text(((240 * S - d.textlength(sub, font=small)) / 2, 202 * S), sub, font=small, fill=mix(EMBER, 0.95))
 
 image = img.resize((240, 240), Image.LANCZOS)
 image = image.quantize(colors=96, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).convert("RGB")
